@@ -15,10 +15,12 @@ In your Vercel account, import the GitHub repository or confirm that the existin
 | Framework preset | Next.js |
 | Root directory | Repository root (`./`) |
 | Production branch | `main` |
-| Node.js | 24.x (22.x also supported) |
+| Node.js | 24.x (pinned in `package.json`) |
 | Install command | `npm ci` |
 | Build command | `npm run build` |
-| Output directory | Leave at Next.js default |
+| Output directory | `.next` (Next.js default) |
+
+The checked-in `vercel.json` explicitly selects the Next.js framework and output directory. This fixes projects initially created with the **Other** preset when the GitHub repository was empty, which otherwise publish only the `public` folder and return 404 despite a successful build.
 
 The demo needs no secrets. After every push to `main`, the linked Vercel project should build automatically. A GitHub repository alone does not create that integration: if no deployment appears, complete the import in the correct account. Do not attach `tigsbd.com` or `www.tigsbd.com` yet; the old website stays in place.
 

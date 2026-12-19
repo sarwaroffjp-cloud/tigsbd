@@ -4,7 +4,7 @@ A curated Bangladesh storefront with a protected single-owner product and order 
 
 ## Run locally
 
-Requires Node.js 22 or newer.
+Requires Node.js 24.x, matching the pinned Vercel runtime.
 
 ```sh
 npm ci
