@@ -1,0 +1,14 @@
+import {chromium} from '@playwright/test';
+import {mkdir} from 'node:fs/promises';
+await mkdir('.cache',{recursive:true});
+const browser=await chromium.launch({headless:true});
+const page=await browser.newPage({viewport:{width:1440,height:1000},deviceScaleFactor:1});
+const errors=[];page.on('pageerror',e=>errors.push(e.message));
+const url=process.env.TEST_BASE_URL||'http://localhost:3000';
+await page.goto(url,{waitUntil:'networkidle'});
+await page.screenshot({path:'.cache/desktop.png',fullPage:true});
+const images=await page.locator('img').evaluateAll(elements=>elements.map(i=>({src:i.getAttribute('src'),loaded:i.complete&&i.naturalWidth>0})));
+await page.setViewportSize({width:390,height:844});
+await page.screenshot({path:'.cache/mobile.png',fullPage:true});
+console.log(JSON.stringify({url,errors,images},null,2));
+await browser.close();

@@ -1,0 +1,1 @@
+export default function NotFound(){return <main className="empty-page"><p className="eyebrow">TIGSBD</p><h1>A little off the beaten path.</h1><p>We couldn’t find that page. There’s still plenty to discover.</p><a className="button primary" href="/">Back to the store</a></main>;}

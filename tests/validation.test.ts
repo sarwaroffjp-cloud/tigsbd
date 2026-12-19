@@ -1,0 +1,11 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {orderSchema,productSchema} from '../src/lib/validation';
+import {demoProducts,deliveryFee} from '../src/lib/catalog';
+const order={name:'Demo Buyer',phone:'01712345678',address:'House 12, Road 3, Dhaka',district:'Dhaka',items:[{id:demoProducts[0].id,quantity:1}],requestId:'b1000000-0000-4000-8000-000000000001'};
+test('all demo products satisfy backend validation',()=>{for(const p of demoProducts)assert.equal(productSchema.safeParse(p).success,true,p.name);});
+test('Bangladesh phone formats are normalized',()=>{assert.equal(orderSchema.parse({...order,phone:'+880 1712-345678'}).phone,'01712345678');});
+test('rejects invalid phone, quantities, duplicates and delivery area',()=>{for(const change of [{phone:'5551234'},{district:'Tokyo'},{items:[{id:demoProducts[0].id,quantity:0}]},{items:[{id:demoProducts[0].id,quantity:1.5}]},{items:[{id:demoProducts[0].id,quantity:11}]},{items:[order.items[0],order.items[0]]},{website:'spam'}])assert.equal(orderSchema.safeParse({...order,...change}).success,false);});
+test('client price fields are discarded',()=>{const parsed=orderSchema.parse({...order,total:1,items:[{...order.items[0],price:1}]});assert.equal('total' in parsed,false);assert.equal('price' in parsed.items[0],false);});
+test('rejects unsafe image URLs and invalid discounts',()=>{for(const change of [{image:'javascript:alert(1)'},{image:'http://example.com/image.jpg'},{price:-10},{stock:1.1},{original_price:1}])assert.equal(productSchema.safeParse({...demoProducts[0],...change}).success,false);});
+test('delivery fees respect area and free delivery threshold',()=>{assert.equal(deliveryFee('Dhaka',2999),80);assert.equal(deliveryFee('Sylhet',2999),150);assert.equal(deliveryFee('Dhaka',3000),0);assert.equal(deliveryFee('Sylhet',3000),0);});
