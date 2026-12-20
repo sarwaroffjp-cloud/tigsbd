@@ -1,0 +1,12 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {productSchema,profileSchema,settingsSchema} from '../src/lib/validation';
+import {demoProducts,deliveryFee} from '../src/lib/catalog';
+import {defaultSettings} from '../src/lib/shop';
+import {imageType} from '../src/lib/uploads';
+import {csvCell} from '../src/lib/csv';
+test('profiles discard injected owner fields and validate Bangladesh numbers',()=>{const profile={display_name:'A Customer',phone:'01712345678',address:'Sample address, Dhaka',district:'Dhaka'};const parsed=profileSchema.parse({...profile,user_id:'another-user',role:'admin'});assert.equal('user_id' in parsed,false);assert.equal('role' in parsed,false);assert.equal(profileSchema.safeParse({...profile,phone:'123'}).success,false);});
+test('product galleries enforce HTTPS URLs and a maximum of 8 photos',()=>{assert.equal(productSchema.safeParse({...demoProducts[0],images:Array(9).fill(demoProducts[0].image)}).success,false);assert.equal(productSchema.safeParse({...demoProducts[0],images:['https://user:password@example.com/image.jpg']}).success,false);assert.equal(productSchema.safeParse({...demoProducts[0],images:[demoProducts[0].image,demoProducts[1].image]}).success,true);});
+test('store pricing is validated and used for delivery estimates',()=>{const settings={...defaultSettings,shipping_dhaka:90,shipping_other:160,free_shipping_min:4000};assert.equal(settingsSchema.safeParse(settings).success,true);assert.equal(deliveryFee('Dhaka',3500,settings),90);assert.equal(deliveryFee('Sylhet',3500,settings),160);assert.equal(deliveryFee('Sylhet',4000,settings),0);assert.equal(settingsSchema.safeParse({...settings,shipping_dhaka:-1}).success,false);});
+test('uploads reject SVG and validate supported image signatures',()=>{assert.equal(imageType(new TextEncoder().encode('<svg onload="alert(1)"></svg>')),null);assert.equal(imageType(Uint8Array.from([255,216,255,0]))?.mime,'image/jpeg');assert.equal(imageType(Uint8Array.from([137,80,78,71,13,10,26,10]))?.mime,'image/png');assert.equal(imageType(new TextEncoder().encode('RIFF1234WEBP'))?.mime,'image/webp');});
+test('CSV exports neutralize formulas and escape embedded quotes',()=>{assert.equal(csvCell('=HYPERLINK("x")'),'"\'=HYPERLINK(""x"")"');assert.equal(csvCell('  +123'),'"\'  +123"');assert.equal(csvCell('A "name"'),'"A ""name"""');});

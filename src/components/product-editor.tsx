@@ -1,0 +1,39 @@
+'use client';
+import {useRef,useState} from 'react';
+import Image from 'next/image';
+import {ArrowLeft,ArrowRight,ImagePlus,Upload,X} from 'lucide-react';
+import {categories,type Product} from '@/lib/catalog';
+import {productPhotos} from '@/lib/shop';
+import {imageUrlSchema} from '@/lib/validation';
+export type ProductDraft=Omit<Product,'id'>&{id?:string};
+export const emptyProduct:ProductDraft={name:'',category:'Electronics',price:100,original_price:0,image:'',images:[],description:'',stock:0,badge:'',featured:false,active:true};
+
+async function compressedImage(file:File){
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>20*1024*1024)throw new Error('Choose JPG, PNG or WebP files under 20 MB.');
+  const bitmap=await createImageBitmap(file);
+  try{
+    const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+    const context=canvas.getContext('2d');if(!context)throw new Error('Image resizing is unavailable in this browser.');
+    context.drawImage(bitmap,0,0,canvas.width,canvas.height);
+    const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(v=>v?resolve(v):reject(new Error('Unable to prepare image.')),'image/webp',.84));
+    if(blob.size>3*1024*1024)throw new Error('This image is still too large. Please choose a smaller image.');
+    return new File([blob],'product.webp',{type:'image/webp'});
+  }finally{bitmap.close();}
+}
+export default function ProductEditor({initial,busy,onSave,onCancel}:{initial:ProductDraft;busy:boolean;onSave:(value:ProductDraft)=>Promise<void>;onCancel:()=>void}){
+  const [draft,setDraft]=useState(initial),[photos,setPhotos]=useState(()=>productPhotos(initial as Product)),[url,setUrl]=useState(''),[error,setError]=useState(''),[uploading,setUploading]=useState(false),[progress,setProgress]=useState('');const input=useRef<HTMLInputElement>(null);
+  async function upload(files:FileList|File[]){
+    if(uploading||busy)return;const selected=Array.from(files);if(photos.length+selected.length>8){setError('A product can have up to 8 photos.');return;}
+    setUploading(true);setError('');
+    try{for(let i=0;i<selected.length;i++){
+      setProgress(`Preparing and uploading photo ${i+1} of ${selected.length}…`);const file=await compressedImage(selected[i]);const form=new FormData();form.append('file',file);
+      const response=await fetch('/api/admin/uploads',{method:'POST',body:form});const data=await response.json();if(!response.ok)throw new Error(data.error||'Image upload failed.');
+      setPhotos(p=>[...p,data.url]);
+    }}catch(e){setError((e as Error).message);}finally{setUploading(false);setProgress('');if(input.current)input.current.value='';}
+  }
+  function move(index:number,to:number){setPhotos(p=>{const next=[...p];const [photo]=next.splice(index,1);next.splice(to,0,photo);return next;});}
+  function addUrl(){const result=imageUrlSchema.safeParse(url.trim());if(!result.success){setError('Enter a valid public HTTPS image URL.');return;}if(photos.length>=8){setError('Maximum 8 photos per product.');return;}setPhotos(p=>[...new Set([...p,result.data])]);setUrl('');setError('');}
+  async function submit(e:React.FormEvent){e.preventDefault();if(!photos.length){setError('Add at least one product photo.');return;}setError('');await onSave({...draft,image:photos[0],images:photos});}
+  return <form className="admin-form product-editor" onSubmit={submit}><div className="editor-heading"><div><span className="eyebrow">PRODUCT DETAILS</span><h2>{draft.id?'Make it even better.':'A new addition.'}</h2></div><button type="button" aria-label="Close product editor" className="icon-button" disabled={busy||uploading} onClick={onCancel}><X/></button></div><div className="editor-columns"><section><h3>Product photos <small>{photos.length}/8</small></h3><div className="upload-zone" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void upload(e.dataTransfer.files);}}><ImagePlus size={32}/><strong>Drop your photos here</strong><p>JPG, PNG or WebP. We resize them to keep your store fast.</p><button className="button secondary" type="button" disabled={busy||uploading||photos.length>=8} onClick={()=>input.current?.click()}><Upload size={15}/>{uploading?'Uploading…':'Choose photos'}</button><input ref={input} type="file" multiple accept="image/jpeg,image/png,image/webp" aria-label="Upload product photos" className="sr-only" onChange={e=>{if(e.target.files)void upload(e.target.files);}}/></div>{progress&&<p className="muted-note" role="status">{progress}</p>}<div className="editor-gallery">{photos.map((photo,i)=><div key={photo} className="editor-photo"><div><Image src={photo} alt={`Product photo ${i+1}`} fill sizes="140px"/>{i===0&&<span>Cover</span>}</div><div className="photo-actions"><button type="button" disabled={i===0||uploading} onClick={()=>move(i,i-1)} aria-label={`Move photo ${i+1} left`}><ArrowLeft size={14}/></button><button type="button" disabled={i===photos.length-1||uploading} onClick={()=>move(i,i+1)} aria-label={`Move photo ${i+1} right`}><ArrowRight size={14}/></button><button type="button" disabled={uploading} onClick={()=>setPhotos(p=>p.filter((_,n)=>n!==i))} aria-label={`Remove photo ${i+1}`}><X size={15}/></button></div>{i>0&&<button type="button" className="make-cover" disabled={uploading} onClick={()=>move(i,0)}>Make cover</button>}</div>)}</div><div className="image-url-input"><label>Or add an image URL<input type="url" value={url} onChange={e=>setUrl(e.target.value)} placeholder="https://…"/></label><button type="button" className="button secondary" disabled={uploading||busy} onClick={addUrl}>Add URL</button></div><p className="muted-note">The first image is the cover. Removing a photo here removes it from this product; the original remains in your storage.</p></section><section><div className="form-grid"><label>Product name<input required minLength={3} maxLength={120} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label><label>Category<select value={draft.category} onChange={e=>setDraft({...draft,category:e.target.value as Product['category']})}>{categories.slice(1).map(c=><option key={c}>{c}</option>)}</select></label><label>Price (৳)<input type="number" required min={1} max={10000000} step={1} value={draft.price} onChange={e=>setDraft({...draft,price:Number(e.target.value)})}/></label><label>Original price (0 for none)<input type="number" required min={0} max={10000000} step={1} value={draft.original_price} onChange={e=>setDraft({...draft,original_price:Number(e.target.value)})}/></label><label>Available stock<input type="number" required min={0} max={100000} step={1} value={draft.stock} onChange={e=>setDraft({...draft,stock:Number(e.target.value)})}/></label><label>Product badge<input maxLength={30} value={draft.badge} onChange={e=>setDraft({...draft,badge:e.target.value})} placeholder="e.g. New arrival"/></label></div><label>Description<textarea rows={6} required minLength={10} maxLength={3000} value={draft.description} onChange={e=>setDraft({...draft,description:e.target.value})}/></label><label className="check-label"><input type="checkbox" checked={draft.featured} onChange={e=>setDraft({...draft,featured:e.target.checked})}/> Feature in the collection</label><label className="check-label"><input type="checkbox" checked={draft.active} onChange={e=>setDraft({...draft,active:e.target.checked})}/> Publish to storefront</label></section></div>{error&&<p className="form-error" role="alert">{error}</p>}<div className="form-actions"><button className="button primary" disabled={busy||uploading}>{busy?'Saving…':'Save product'}</button><button type="button" className="button secondary" disabled={busy||uploading} onClick={onCancel}>Cancel</button></div></form>;
+}

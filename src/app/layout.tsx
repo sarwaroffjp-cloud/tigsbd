@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import './globals.css';
+import './enhancements.css';
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://tigsbd.vercel.app'),
   title: { default: 'TIGSBD — Everyday, elevated.', template: '%s | TIGSBD' },

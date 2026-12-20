@@ -27,25 +27,61 @@ create table if not exists public.orders (
 );
 create index if not exists orders_phone_created on public.orders(phone,created_at);
 create index if not exists orders_created on public.orders(created_at desc);
+alter table public.products add column if not exists images text[] not null default '{}';
+alter table public.orders add column if not exists user_id uuid references auth.users(id) on delete set null;
+alter table public.orders add column if not exists courier text not null default '';
+alter table public.orders add column if not exists tracking_code text not null default '';
+alter table public.orders add column if not exists admin_note text not null default '';
+create index if not exists orders_user_created on public.orders(user_id,created_at desc);
+create table if not exists public.profiles (
+ user_id uuid primary key references auth.users(id) on delete cascade,
+ display_name text not null default '' check(length(display_name)<=100),
+ phone text not null default '' check(phone='' or phone ~ '^01[3-9][0-9]{8}$'),
+ address text not null default '' check(length(address)<=500),
+ district text not null default 'Dhaka' check(district in ('Dhaka','Chattogram','Sylhet','Rajshahi','Khulna','Barishal','Rangpur','Mymensingh','Other district')),
+ created_at timestamptz not null default now()
+);
+create table if not exists public.wishlist (
+ user_id uuid not null references auth.users(id) on delete cascade,
+ product_id uuid not null references public.products(id) on delete cascade,
+ created_at timestamptz not null default now(),
+ primary key(user_id,product_id)
+);
+create table if not exists public.store_settings (
+ id boolean primary key default true check(id),
+ support_email text not null default '' check(length(support_email)<=254),
+ support_phone text not null default '' check(length(support_phone)<=30),
+ announcement text not null default 'A little more thoughtful. A lot more you.' check(length(announcement)<=150),
+ shipping_dhaka integer not null default 80 check(shipping_dhaka between 0 and 5000),
+ shipping_other integer not null default 150 check(shipping_other between 0 and 5000),
+ free_shipping_min integer not null default 3000 check(free_shipping_min between 1 and 1000000)
+);
+insert into public.store_settings(id) values(true) on conflict do nothing;
+alter table public.profiles enable row level security;
+alter table public.wishlist enable row level security;
+alter table public.store_settings enable row level security;
+revoke all on public.profiles,public.wishlist,public.store_settings from anon,authenticated;
+grant all on public.profiles,public.wishlist,public.store_settings to service_role;
 alter table public.products enable row level security;
 alter table public.orders enable row level security;
 -- Deliberately no browser/anonymous policies: only the server service role accesses data.
 revoke all on public.products,public.orders from anon,authenticated;
 grant all on public.products,public.orders to service_role;
 
-create or replace function public.place_order(p_name text,p_phone text,p_address text,p_district text,p_items jsonb,p_request_id uuid)
+drop function if exists public.place_order(text,text,text,text,jsonb,uuid);
+create or replace function public.place_order(p_name text,p_phone text,p_address text,p_district text,p_items jsonb,p_request_id uuid,p_user_id uuid default null)
 returns jsonb language plpgsql security invoker set search_path = '' as $$
 declare
  item jsonb; product public.products%rowtype; existing public.orders%rowtype;
  snapshot jsonb := '[]'; subtotal bigint := 0; fee integer; quantity integer;
- order_id uuid := gen_random_uuid(); ref text;
+ order_id uuid := gen_random_uuid(); ref text; settings public.store_settings%rowtype;
 begin
  if p_request_id is null or p_phone is null or p_phone !~ '^01[3-9][0-9]{8}$' then raise exception 'Invalid request'; end if;
  -- Serialize retries and per-phone rate limits across all serverless instances.
  perform pg_advisory_xact_lock(hashtextextended(p_phone,0));
  select * into existing from public.orders where request_id=p_request_id;
  if found then
-   if existing.phone<>p_phone then raise exception 'Request conflict'; end if;
+   if existing.phone<>p_phone or existing.user_id is distinct from p_user_id then raise exception 'Request conflict'; end if;
    return jsonb_build_object('reference',existing.reference,'total',existing.total);
  end if;
  if (select count(*) from public.orders where phone=p_phone and created_at>now()-interval '1 hour')>=3 then raise exception 'Order limit reached'; end if;
@@ -63,15 +99,16 @@ begin
    subtotal := subtotal + product.price::bigint*quantity;
    snapshot := snapshot || jsonb_build_array(jsonb_build_object('id',product.id,'name',product.name,'price',product.price,'quantity',quantity));
  end loop;
- fee := case when subtotal>=3000 then 0 when p_district='Dhaka' then 80 else 150 end;
+ select * into settings from public.store_settings where id=true;
+ fee := case when subtotal>=coalesce(settings.free_shipping_min,3000) then 0 when p_district='Dhaka' then coalesce(settings.shipping_dhaka,80) else coalesce(settings.shipping_other,150) end;
  ref := 'TIG-' || upper(replace(order_id::text,'-',''));
- insert into public.orders(id,reference,request_id,name,phone,address,district,items,total,delivery_fee)
- values(order_id,ref,p_request_id,p_name,p_phone,p_address,p_district,snapshot,subtotal+fee,fee);
+ insert into public.orders(id,reference,request_id,name,phone,address,district,items,total,delivery_fee,user_id)
+ values(order_id,ref,p_request_id,p_name,p_phone,p_address,p_district,snapshot,subtotal+fee,fee,p_user_id);
  return jsonb_build_object('reference',ref,'total',subtotal+fee);
 end;
 $$;
-revoke all on function public.place_order(text,text,text,text,jsonb,uuid) from public,anon,authenticated;
-grant execute on function public.place_order(text,text,text,text,jsonb,uuid) to service_role;
+revoke all on function public.place_order(text,text,text,text,jsonb,uuid,uuid) from public,anon,authenticated;
+grant execute on function public.place_order(text,text,text,text,jsonb,uuid,uuid) to service_role;
 
 create or replace function public.update_order_status(p_id uuid,p_status text)
 returns void language plpgsql security invoker set search_path = '' as $$

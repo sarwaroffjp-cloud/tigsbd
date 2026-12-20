@@ -1,6 +1,6 @@
 export const categories = ['All', 'Electronics', 'Fashion', 'Home & Living', 'Beauty', 'Lifestyle'] as const;
 export type Category = Exclude<typeof categories[number], 'All'>;
-export type Product = { id: string; name: string; category: Category; price: number; original_price: number; image: string; description: string; stock: number; badge: string; featured: boolean; active: boolean };
+export type Product = { id: string; name: string; category: Category; price: number; original_price: number; image: string; images?: string[]; description: string; stock: number; badge: string; featured: boolean; active: boolean };
 const photo = (id: string) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=720&q=80`;
 export const demoProducts: Product[] = [
   { id:'a1000000-0000-4000-8000-000000000001', name:'Studio Wireless Headphones', category:'Electronics', price:3490, original_price:4990, image:photo('photo-1546435770-a3e426bf472b'), description:'Find your focus. Cushioned over-ear comfort, rich balanced sound and a clean, timeless finish. A curated demo product for your everyday soundtrack.', stock:24, badge:'Bestseller', featured:true, active:true },
@@ -17,4 +17,4 @@ export const demoProducts: Product[] = [
   { id:'a1000000-0000-4000-8000-000000000012', name:'Signature Eau de Parfum', category:'Beauty', price:2690, original_price:3490, image:photo('photo-1541643600914-78b084683601'), description:'A finishing touch for your personal collection. Illustrative fragrance listing. Photography is for demonstration and does not indicate brand affiliation.', stock:10, badge:'Gift-worthy', featured:false, active:true },
 ];
 export function money(amount: number) { return `৳${new Intl.NumberFormat('en-BD').format(amount)}`; }
-export function deliveryFee(district: string, subtotal: number) { return subtotal >= 3000 ? 0 : district === 'Dhaka' ? 80 : 150; }
+export function deliveryFee(district: string, subtotal: number, settings={free_shipping_min:3000,shipping_dhaka:80,shipping_other:150}) { return subtotal >= settings.free_shipping_min ? 0 : district === 'Dhaka' ? settings.shipping_dhaka : settings.shipping_other; }

@@ -7,7 +7,7 @@ import {demoProducts} from '../src/lib/catalog';
 test('Postgres checkout: private records, authoritative prices, retry safety, stock rollback, status transitions and rate limit',async()=>{
   const db=new PGlite();
   try {
-    await db.exec('create role anon; create role authenticated; create role service_role bypassrls;');
+    await db.exec('create role anon; create role authenticated; create role service_role bypassrls; create schema auth; create table auth.users(id uuid primary key);');
     await db.exec(await readFile(new URL('../database/schema.sql',import.meta.url),'utf8'));
     for(const p of demoProducts.slice(0,2))await db.query('insert into public.products(id,name,category,price,image,description,stock) values($1,$2,$3,$4,$5,$6,$7)',[p.id,p.name,p.category,p.price,p.image,p.description,2]);
     const stock=async(id:string)=>(await db.query<{stock:number}>('select stock from products where id=$1',[id])).rows[0].stock;

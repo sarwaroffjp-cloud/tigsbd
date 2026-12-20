@@ -35,9 +35,9 @@ No subscription, payment gateway, paid analytics, paid font or paid service has 
 ## 3. Create the free backend
 
 1. Sign in at https://supabase.com/dashboard and create a **Free** project. Choose a nearby available region, such as Singapore. Set a strong database password directly in Supabase; do not paste it into chat.
-2. Open **SQL Editor** and run all of [`database/schema.sql`](../database/schema.sql).
+2. Open **SQL Editor** and run all of [`database/setup.sql`](../database/setup.sql). It includes the schema, product-photo bucket and demo catalog, and can be rerun without replacing existing demo products.
 3. Under **Authentication → Users**, create the owner's email/password user. Confirm the user if required. Use a unique strong password. You do not need to configure email delivery for a manually created owner account.
-4. Disable public sign-ups in Supabase Authentication settings. There is no customer sign-up flow in this release.
+4. Enable public sign-ups and email confirmation for optional customer accounts. Configure email delivery and redirect URLs as described in [Accounts and admin](ACCOUNTS-AND-ADMIN.md). Supabase's default mail service only sends to project-team addresses; public confirmation delivery needs configured SMTP.
 5. Copy that owner's **user UUID** into `ADMIN_USER_ID`. Do not use the email address here.
 6. Get the Project URL, anon key and service-role key from the project's API settings. Use the legacy anon/service-role keys supported by Supabase JS, or compatible publishable/secret keys in the same environment fields.
 7. Add the following in **Vercel → Project → Settings → Environment Variables**, selecting Production. Add them to Preview only if you want preview builds to use that database. Use a separate free project for testing when possible.
@@ -61,7 +61,8 @@ No subscription, payment gateway, paid analytics, paid font or paid service has 
 - Add or edit name, category, price, original price, stock, image URL, description, badge, featured state and visibility.
 - Prices are whole Bangladesh taka. Original price `0` means no crossed-out comparison price.
 - Archive hides a product without deleting order history; edit and publish it again to restore visibility.
-- To host your images on Supabase Free, create a public product-image bucket and upload files through the Supabase dashboard. Paste each public HTTPS URL into the product form. Public read access is appropriate only for product photos, never customer records. Do not add anonymous upload permissions. Image uploads are not exposed as a public endpoint in this app.
+- Upload or drag in up to eight product photos directly in the owner editor. Photos are resized in the browser and uploaded to the `product-images` bucket through an owner-only endpoint. Reorder photos, choose the cover, remove a photo from a product, or add an existing HTTPS URL. Removed photos remain in storage to avoid breaking shared images.
+- Bulk publish/archive/feature products, edit stock, export orders, save courier tracking and private notes, review customer profiles and configure contact/delivery settings. See [Accounts and admin](ACCOUNTS-AND-ADMIN.md).
 - Storefront data is cached for 60 seconds; owner product changes revalidate the homepage. Checkout always rechecks current database price and stock.
 
 ## 5. Before accepting real orders
@@ -84,10 +85,10 @@ Then set `COMMERCE_ENABLED=true` and redeploy. The API calculates prices and del
 
 - Every product/order admin API call checks the Supabase session against `ADMIN_USER_ID`.
 - Session cookies are HTTP-only, Secure in production, SameSite=Strict and expire in at most one hour. Re-login is intentional; refresh tokens are not stored in browser local storage.
-- All modifying API calls require a same-origin request. Request bodies are capped at 32 KB and validated with Zod.
+- All modifying API calls require a same-origin request. JSON request bodies are capped at 32 KB and validated with Zod. Owner image uploads have a separate 3 MB file limit and validate supported image signatures.
 - Database row-level security is enabled. `anon` and `authenticated` roles have no table access or checkout-function execution. Server-only service-role credentials are required.
 - Orders are transactionally inserted with stock locks and server prices. Repeated request IDs return the original reference. Pending/confirmed orders may be cancelled once, restoring stock. Shipped orders can only become delivered. Returned shipments need an owner-reviewed process outside this MVP.
-- No customer order lookup endpoint exposes phone/address records publicly. The dashboard shows the latest 100 orders; all records remain in the database.
+- Customer order history requires sign-in and is scoped to the verified user. Guest orders are not automatically claimed by phone or email. The admin dashboard shows the latest 200 orders; customers see their latest 100. All records remain in the database.
 - Changing environment values requires redeployment. Rotate keys in Supabase if exposed, update Vercel and redeploy.
 - Export Supabase backups regularly; Free does not include the same managed backup guarantees as paid plans.
 - The Content Security Policy permits Next.js inline hydration scripts. This is a practical baseline, not a nonce-based strict CSP. Rendered product text is escaped by React; no HTML editor or raw HTML rendering is used.

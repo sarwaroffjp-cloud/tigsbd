@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { demoProducts, type Product } from './catalog';
+import { defaultSettings, type StoreSettings } from './shop';
 
 export const configured = () => Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY && process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.ADMIN_USER_ID);
 export const commerceEnabled = () => configured() && process.env.COMMERCE_ENABLED === 'true';
@@ -12,6 +13,21 @@ export function database() {
 }
 export function authClient() {
   return createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+export async function currentUser(){
+  if(!configured())return null;
+  const token=(await cookies()).get('tigsbd-session')?.value;
+  if(!token)return null;
+  const {data,error}=await authClient().auth.getUser(token);
+  return error?null:data.user;
+}
+export async function setSessionCookie(token:string,expires:number){
+  (await cookies()).set('tigsbd-session',token,{httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'strict',path:'/',maxAge:Math.min(expires,3600)});
+}
+export async function storeSettings():Promise<StoreSettings>{
+  if(!configured())return defaultSettings;
+  const {data,error}=await database().from('store_settings').select('support_email,support_phone,announcement,shipping_dhaka,shipping_other,free_shipping_min').eq('id',true).single();
+  return error||!data?defaultSettings:data;
 }
 export async function isAdmin() {
   if (!configured()) return false;
